@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "vibe-cli"
+version = "0.1.0"
+description = "Natural-language shell CLI powered by Google AI Studio (Gemini)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "google-genai>=3.0,<4",
+    "rich>=13.9",
+    "prompt_toolkit>=3.0.47",
+    "keyring>=25",
+]
+
+[project.urls]
+Repository = "https://github.com/Boss720/vibe-cli"
+
+[project.scripts]
+vibe = "vibe.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vibe"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
