@@ -338,8 +338,10 @@ def fuzzy_matches(query: str, names: list[str]) -> list[str]:
 
 def _prompt_session(repl: Repl) -> Any:
     from prompt_toolkit import PromptSession
+    from prompt_toolkit.application import get_app
     from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
     from prompt_toolkit.completion import Completer, Completion
+    from prompt_toolkit.filters import Condition
     from prompt_toolkit.history import FileHistory, InMemoryHistory
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.styles import Style
@@ -367,6 +369,23 @@ def _prompt_session(repl: Repl) -> Any:
                 yield Completion(option, -len(argument))
 
     bindings = KeyBindings()
+
+    @Condition
+    def history_suggestion_available() -> bool:
+        buffer = get_app().current_buffer
+        suggestion = buffer.suggestion
+        return (
+            buffer.complete_state is None
+            and buffer.document.is_cursor_at_the_end
+            and suggestion is not None
+            and bool(suggestion.text)
+        )
+
+    @bindings.add("tab", filter=history_suggestion_available)
+    def _fill_suggestion(event: Any) -> None:
+        buffer = event.current_buffer
+        if buffer.suggestion is not None:
+            buffer.insert_text(buffer.suggestion.text)
 
     @bindings.add("enter")
     def _submit(event: Any) -> None:

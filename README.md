@@ -102,6 +102,9 @@ text only: no colour, spinner or footer. Very large input is trimmed in the midd
 ### Chat
 
 Run `vibe` with no arguments. `Enter` sends; `Alt+Enter` or a trailing `\` adds a line.
+Start typing a previous prompt to see a history suggestion. Press `Tab` to fill
+it in, then edit it or press `Enter` to send. In the slash-command menu, `Tab`
+cycles through completions.
 
 | Command | Does |
 |---|---|
