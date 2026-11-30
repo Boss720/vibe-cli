@@ -544,6 +544,10 @@ def _is_retryable_5xx_or_net(exc: BaseException) -> bool:
 class GeminiClient:
     """Thin wrapper over google.genai.Client with defensive parsing, retries, and model caching."""
 
+    provider_name = "Gemini API"
+    auth_service = "Google AI Studio"
+    auth_hint = "Check GEMINI_API_KEY or run `vibe auth`."
+
     def __init__(
         self,
         api_key: str,
@@ -655,8 +659,8 @@ class GeminiClient:
             or (code == 400 and _is_auth_error_400(exc))
         ):
             return AuthError(
-                "Authentication failed: API key was rejected by Google AI Studio.",
-                hint="Check GEMINI_API_KEY or run `vibe auth`.",
+                f"Authentication failed: API key was rejected by {self.auth_service}.",
+                hint=self.auth_hint,
             )
 
         if code == 404 or status == "NOT_FOUND":
@@ -668,24 +672,24 @@ class GeminiClient:
 
         if isinstance(code, int) and 500 <= code < 600:
             return VibeError(
-                f"Gemini API server error (HTTP {code}).",
+                f"{self.provider_name} server error (HTTP {code}).",
                 hint="The service may be temporarily unavailable. Please try again.",
             )
 
         if isinstance(exc, (ConnectionError, TimeoutError, OSError)) or _is_retryable_5xx_or_net(exc):
             return VibeError(
-                f"Network error while contacting Gemini API: {safe_msg or type(exc).__name__}",
+                f"Network error while contacting {self.provider_name}: {safe_msg or type(exc).__name__}",
                 hint="Check your internet connection and try again.",
             )
 
         if isinstance(code, int):
             return VibeError(
-                f"Gemini API error (HTTP {code}): {safe_msg or status or 'Request failed'}",
+                f"{self.provider_name} error (HTTP {code}): {safe_msg or status or 'Request failed'}",
                 hint="Verify your request and model configuration.",
             )
 
         return VibeError(
-            f"Unexpected error from Gemini API: {safe_msg or type(exc).__name__}"
+            f"Unexpected error from {self.provider_name}: {safe_msg or type(exc).__name__}"
         )
 
     def _call_with_retries(

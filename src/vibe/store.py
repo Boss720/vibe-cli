@@ -167,6 +167,7 @@ class Config:
     footer: bool = True
     history: bool = True
     api_version: str = ""  # "" = vibe default (v1beta)
+    nanogpt_key_file: str = ""
 
 
 def _is_model_name(value: object) -> bool:
@@ -183,6 +184,7 @@ _VALIDATORS: dict[str, Callable[[object], bool]] = {
     "history": lambda v: isinstance(v, bool),
     "api_version": lambda v: isinstance(v, str)
     and bool(re.fullmatch(r"[A-Za-z0-9._-]*", v)),
+    "nanogpt_key_file": lambda v: isinstance(v, str) and "\x00" not in v,
 }
 
 

@@ -22,7 +22,7 @@ examples:
   cat trace.log | vibe "why is this failing?"
   git diff --staged | vibe "write a conventional commit message"
   vibe                       interactive chat
-  vibe auth                  store your Google AI Studio key (--logout removes it)
+  vibe auth                  verify your API key
   eval "$(vibe --init zsh)"  bind Ctrl+G in your shell
 """
 
@@ -36,7 +36,7 @@ class _Parser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="vibe",
-        description="Plain English to shell commands, powered by Google AI Studio.",
+        description="Plain English to shell commands, powered by NanoGPT or Google AI Studio.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
@@ -136,6 +136,13 @@ def _make_client(key: str, api_version: str):  # type: ignore[no-untyped-def]
     return GeminiClient(key, cache_dir=cache_dir(), api_version=api_version or None)
 
 
+def _make_nanogpt_client(filename: str):
+    from vibe.nanogpt import NanoGPTClient, read_key
+    from vibe.store import cache_dir
+
+    return NanoGPTClient(read_key(filename), cache_dir())
+
+
 def _read_secret() -> str:
     if not sys.stdin.isatty():
         return sys.stdin.readline().strip()
@@ -153,6 +160,15 @@ def _auth(logout: bool = False) -> int:
     from vibe.ui import UI
 
     ui = UI()
+    config = load_config()
+    if config.nanogpt_key_file:
+        if logout:
+            ui.info("The NanoGPT key is managed through nanogpt_key_file in config.toml.")
+            return 0
+        with ui.thinking("Validating NanoGPT key…"):
+            _make_nanogpt_client(config.nanogpt_key_file).validate_key()
+        ui.success("NanoGPT key verified.")
+        return 0
     if logout:
         removed = delete_api_key()
         for message in key_warnings():
@@ -168,7 +184,7 @@ def _auth(logout: bool = False) -> int:
     key = _read_secret()
     if not key:
         raise AuthError("No key entered.", "Run `vibe auth` again.")
-    client = _make_client(key, load_config().api_version)
+    client = _make_client(key, config.api_version)
     with ui.thinking("Validating key…"):
         client.validate_key()
     where = save_api_key(key)
@@ -244,7 +260,10 @@ def _run(args: argparse.Namespace) -> int:
         raise VibeError("Nothing arrived on stdin.", "Check the command on the left of the pipe.")
 
     if args.list_models or (args.refresh and not request):
-        client = _make_client(_resolve_key(False), config.api_version)
+        if config.nanogpt_key_file:
+            client = _make_nanogpt_client(config.nanogpt_key_file)
+        else:
+            client = _make_client(_resolve_key(False), config.api_version)
         for model in client.list_models(refresh=args.refresh):
             ui.raw(model.name + "\n")
         return 0
@@ -273,8 +292,17 @@ def _run(args: argparse.Namespace) -> int:
     if ui.out_tty and not args.print_command:
         can_prompt = reattach_tty()
 
-    key = _resolve_key(can_prompt and not piped)
-    client = _make_client(key, config.api_version)
+    if config.nanogpt_key_file:
+        from vibe.nanogpt import DEFAULT_MODEL
+
+        client = _make_nanogpt_client(config.nanogpt_key_file)
+        if config.shell_model.startswith("gemini-"):
+            config.shell_model = DEFAULT_MODEL
+        if config.chat_model.startswith("gemini-"):
+            config.chat_model = DEFAULT_MODEL
+    else:
+        key = _resolve_key(can_prompt and not piped)
+        client = _make_client(key, config.api_version)
     if args.refresh:
         client.list_models(refresh=True)
 
