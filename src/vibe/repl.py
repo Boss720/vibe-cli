@@ -173,7 +173,7 @@ class Repl:
                 return
         self.model = name
         self.ui.success(f"Model set to {name}.")
-        self._remember("chat_model", name)
+        self._remember("kado_chat_model" if self.app.config.uses_kado else "chat_model", name)
 
     def pick_model(self, names: list[str]) -> str:
         from prompt_toolkit import PromptSession
@@ -215,7 +215,9 @@ class Repl:
         if not argument:
             self.ui.warn("Usage: /cmd <what you want to do>")
             return
-        shell_card(self.app, argument, self.app.config.shell_model)
+        config = self.app.config
+        model = config.kado_shell_model if config.uses_kado else config.shell_model
+        shell_card(self.app, argument, model)
 
     def cmd_copy(self, argument: str) -> None:
         if not self.last_reply:

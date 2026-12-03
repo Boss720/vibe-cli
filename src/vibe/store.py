@@ -167,7 +167,20 @@ class Config:
     footer: bool = True
     history: bool = True
     api_version: str = ""  # "" = vibe default (v1beta)
+    provider: str = ""  # "" = select from configured credentials
+    kado_key_file: str = ""
+    kado_shell_model: str = "kado"
+    kado_chat_model: str = "kado"
+    # An existing NanoGPT setup opts into Kado, but its key is never reused.
     nanogpt_key_file: str = ""
+
+    @property
+    def uses_kado(self) -> bool:
+        if self.provider:
+            return self.provider == "kado"
+        return bool(
+            self.kado_key_file or self.nanogpt_key_file or os.environ.get("KADO_API_KEY", "").strip()
+        )
 
 
 def _is_model_name(value: object) -> bool:
@@ -184,6 +197,10 @@ _VALIDATORS: dict[str, Callable[[object], bool]] = {
     "history": lambda v: isinstance(v, bool),
     "api_version": lambda v: isinstance(v, str)
     and bool(re.fullmatch(r"[A-Za-z0-9._-]*", v)),
+    "provider": lambda v: v in ("", "gemini", "kado"),
+    "kado_key_file": lambda v: isinstance(v, str) and "\x00" not in v,
+    "kado_shell_model": _is_model_name,
+    "kado_chat_model": _is_model_name,
     "nanogpt_key_file": lambda v: isinstance(v, str) and "\x00" not in v,
 }
 

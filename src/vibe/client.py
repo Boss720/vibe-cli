@@ -266,7 +266,7 @@ def _parse_rate_limit_details(
 
     if retry_after is None:
         resp = getattr(exc, "response", None)
-        headers = getattr(resp, "headers", None)
+        headers = getattr(resp, "headers", None) or getattr(exc, "headers", None)
         if headers and hasattr(headers, "get"):
             ra_hdr = headers.get("retry-after") or headers.get("Retry-After")
             parsed = _parse_duration_seconds(ra_hdr)

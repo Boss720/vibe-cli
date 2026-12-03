@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "vibe-cli"
 version = "0.1.0"
-description = "Natural-language shell CLI powered by NanoGPT or Google AI Studio"
+description = "Natural-language shell CLI powered by Kado or Google AI Studio"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

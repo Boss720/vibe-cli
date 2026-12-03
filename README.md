@@ -1,7 +1,7 @@
 # ◢◤ vibe
 
 Plain English to shell commands, error repair, Unix pipes and chat, powered by
-NanoGPT or Google AI Studio (Gemini).
+Kado or Google AI Studio (Gemini).
 
 ![A vibe command card marked SAFE, showing a find command, a plain-English explanation, one warning, and the keys to run, edit, copy, explain or cancel](docs/images/shell-card.png)
 
@@ -12,7 +12,7 @@ NanoGPT or Google AI Studio (Gemini).
 - **Scary commands get a red label.** To run one you have to type `yes`.
 - **If a command breaks, press `f`** and vibe tries to fix it.
 - **It can read things you pipe into it,** like an error log, and explain them.
-- **You need an API key.** Use a NanoGPT subscription key or run `vibe auth` to set up Google AI Studio.
+- **You need an API key.** Use a Kado key or run `vibe auth` to set up Google AI Studio.
 
 ![A vibe command card marked DESTRUCTIVE in red, flagged by the local safety guard, requiring a typed yes before running](docs/images/destructive.png)
 
@@ -31,19 +31,26 @@ If `vibe` is not found afterwards, run `uv tool update-shell` and open a new ter
 
 ## Authentication
 
-For NanoGPT, set the path to your existing key file in `~/.config/vibe/config.toml`:
+Set `KADO_API_KEY` through your shell's secret manager to use Kado. You can also
+store the key in a private file and set its path in `~/.config/vibe/config.toml`:
 
 ```toml
-nanogpt_key_file = "/path/to/key"
+kado_key_file = "/path/to/kado-key"
 ```
 
-With that setting, `vibe auth` verifies the file's key and `vibe --list-models`
-lists models available through the NanoGPT subscription API. Vibe reads the file
-on each invocation. The default NanoGPT model is `z-ai/glm-latest`. Set
-`shell_model` or `chat_model` to a subscription model ID to override it. For
-NanoGPT reasoning, select a thinking model from the model list.
+Vibe prefers `KADO_API_KEY` when both sources are set. Run `vibe auth` to verify
+the configured key and `vibe --list-models` to see available models. Vibe uses
+the managed `kado` model by default. Use `-m`, `/model`, or the
+`kado_shell_model` and `kado_chat_model` settings to select another model.
+Managed Kado uses gateway reasoning defaults and can automatically search the web.
 
-For Google AI Studio, leave `nanogpt_key_file` unset.
+If you're migrating from NanoGPT, replace `nanogpt_key_file` with
+`kado_key_file` pointing to your new key, or set `KADO_API_KEY` and remove the
+old setting. A legacy `nanogpt_key_file` entry selects Kado and requires a
+Kado credential.
+
+Set `provider = "gemini"` in the config to use Google AI Studio even when a Kado
+key is available. Set `provider = "kado"` to require a Kado key.
 
 `vibe auth` hides your input, checks the key with one lightweight call, then saves
 it to the OS keychain (or `~/.config/vibe/config.toml` with mode `0600` if no

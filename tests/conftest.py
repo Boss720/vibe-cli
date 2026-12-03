@@ -14,7 +14,7 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(home / ".cache"))
     monkeypatch.setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.null.Keyring")
     monkeypatch.setenv("TERM", "xterm-256color")
-    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "VIBE_SHELL", "NO_COLOR", "COLUMNS",
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "KADO_API_KEY", "VIBE_SHELL", "NO_COLOR", "COLUMNS",
                  "LINES", "FORCE_COLOR", "TTY_COMPATIBLE", "TTY_INTERACTIVE"):
         monkeypatch.delenv(name, raising=False)
     return home
