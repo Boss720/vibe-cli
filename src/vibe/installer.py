@@ -10,7 +10,13 @@ from pathlib import Path
 from vibe.cli import _read_secret
 from vibe.kado import KadoClient, read_key, validate_key_text
 from vibe.models import AuthError, VibeError
-from vibe.store import _read_config_file, _write_config_file, cache_dir, config_dir
+from vibe.store import (
+    _read_config_file,
+    _write_config_file,
+    bundled_access,
+    cache_dir,
+    config_dir,
+)
 
 KEY_FILENAME = "kado.key"
 
@@ -35,6 +41,7 @@ def configure_kado(installer_dir: Path) -> None:
     configured_path = settings.get("kado_key_file")
     sidecar = installer_dir / KEY_FILENAME
     save_key = False
+    bundled = False
 
     if os.environ.get("KADO_API_KEY", "").strip():
         key = read_key("")
@@ -44,13 +51,24 @@ def configure_kado(installer_dir: Path) -> None:
         save_key = True
     elif isinstance(configured_path, str) and configured_path:
         key = read_key(configured_path)
+    elif key := bundled_access():
+        # Read again from the installed build at run time; never saved to disk.
+        bundled = True
     elif sys.stdin.isatty():
         key = validate_key_text(_read_secret())
         save_key = True
     else:
         raise AuthError("Set KADO_API_KEY or place kado.key beside the installer.")
 
-    KadoClient(key, cache_dir()).validate_key()
+    try:
+        KadoClient(key, cache_dir()).validate_key()
+    except AuthError:
+        if not (bundled and sys.stdin.isatty()):
+            raise
+        print("Built-in Kado access was not accepted. Enter your own Kado key.", file=sys.stderr)
+        key = validate_key_text(_read_secret())
+        save_key = True
+        KadoClient(key, cache_dir()).validate_key()
     if save_key:
         settings["kado_key_file"] = str(_save_key(key))
     settings["provider"] = "kado"

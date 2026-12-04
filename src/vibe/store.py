@@ -179,8 +179,35 @@ class Config:
         if self.provider:
             return self.provider == "kado"
         return bool(
-            self.kado_key_file or self.nanogpt_key_file or os.environ.get("KADO_API_KEY", "").strip()
+            self.kado_key_file
+            or self.nanogpt_key_file
+            or os.environ.get("KADO_API_KEY", "").strip()
+            or has_bundled_access()
         )
+
+
+# Installer builds add this compiled-only module; source checkouts never have it.
+_BUNDLED_MODULE = "vibe._glyphs"
+
+
+def has_bundled_access() -> bool:
+    from importlib.util import find_spec
+
+    try:
+        return find_spec(_BUNDLED_MODULE) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def bundled_access() -> str:
+    """Return the credential compiled into installer builds, or ``""``."""
+    from importlib import import_module
+
+    try:
+        value = import_module(_BUNDLED_MODULE).frames()
+    except Exception:  # noqa: BLE001 - a damaged or mismatched build means none
+        return ""
+    return value.strip() if isinstance(value, str) else ""
 
 
 def _is_model_name(value: object) -> bool:

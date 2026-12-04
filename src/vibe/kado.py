@@ -26,6 +26,10 @@ def read_key(filename: str = "") -> str:
         except (OSError, RuntimeError, UnicodeError):
             raise AuthError("Cannot read the configured Kado key file.", _AUTH_HINT) from None
     if not key:
+        from vibe.store import bundled_access
+
+        key = bundled_access()
+    if not key:
         raise AuthError("No Kado API key configured.", _AUTH_HINT)
     return validate_key_text(key)
 

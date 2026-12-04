@@ -49,6 +49,25 @@ After installation, open a new terminal and run `vibe`. From a source
 checkout, run `python3 packaging/build_installers.py` to generate the three
 files in `dist/installers/`.
 
+### Built-in shared key
+
+To ship installers that work without any key setup, build them with
+`python3 packaging/build_installers.py --embed-key-file /path/to/kado.key`.
+The key is scrambled with a per-build random salt, split among decoy
+fragments, and shipped only as compiled Python 3.12 bytecode inside the
+installer's wheel. It is never written to the user's configuration. The build
+fails if the key is readable in plain, hex, or base64 form in any output.
+
+A user's own key always wins over the built-in key, in this order:
+`KADO_API_KEY`, a `kado.key` file beside the installer, a configured
+`kado_key_file`, and then the built-in key. If Kado rejects the built-in key
+during an interactive install, the installer asks for the user's own key.
+
+This hides the key from casual inspection only. A determined user can still
+recover it by running the bundled code or watching their own network traffic.
+Use a key with spending limits that you can revoke. To rotate it, rebuild and
+redistribute the installers.
+
 ## Authentication
 
 Set `KADO_API_KEY` through your shell's secret manager to use Kado. You can also
