@@ -1,7 +1,7 @@
 # ◢◤ vibe
 
 Plain English to shell commands, error repair, Unix pipes and chat, powered by
-Google AI Studio (Gemini).
+Kado or Google AI Studio (Gemini).
 
 ![A vibe command card marked SAFE, showing a find command, a plain-English explanation, one warning, and the keys to run, edit, copy, explain or cancel](docs/images/shell-card.png)
 
@@ -12,7 +12,7 @@ Google AI Studio (Gemini).
 - **Scary commands get a red label.** To run one you have to type `yes`.
 - **If a command breaks, press `f`** and vibe tries to fix it.
 - **It can read things you pipe into it,** like an error log, and explain them.
-- **You need a free key from Google.** `vibe auth` walks you through it.
+- **You need an API key.** Use a Kado key or run `vibe auth` to set up Google AI Studio.
 
 ![A vibe command card marked DESTRUCTIVE in red, flagged by the local safety guard, requiring a typed yes before running](docs/images/destructive.png)
 
@@ -29,7 +29,67 @@ works too. From a clone, use `uv tool install .` (add `-e` for development).
 
 If `vibe` is not found afterwards, run `uv tool update-shell` and open a new terminal.
 
+## Kado installers
+
+- **Windows:** Double-click `install-vibe-windows.cmd`.
+- **macOS:** Open `install-vibe-macos.command` in Terminal.
+- **Linux:** Run `install-vibe-linux.sh` as a program. From a terminal, use
+  `sh install-vibe-linux.sh`.
+
+The installers set up Vibe for your user account and select Kado. They need
+internet access to fetch any missing runtime dependencies and verify the key.
+For unattended setup, place a private text file named `kado.key` next to the
+installer with just the key in it. An existing `KADO_API_KEY` also works where
+it is available to the installer. With no configured key, run the installer
+in a terminal to enter it with hidden input. Setup verifies the key and saves
+it in your private Vibe configuration for future terminals. Keep the key file
+private and share the installer on its own.
+
+After installation, open a new terminal and run `vibe`. From a source
+checkout, run `python3 packaging/build_installers.py` to generate the three
+files in `dist/installers/`.
+
+### Built-in shared key
+
+To ship installers that work without any key setup, build them with
+`python3 packaging/build_installers.py --embed-key-file /path/to/kado.key`.
+The key is scrambled with a per-build random salt, split among decoy
+fragments, and shipped only as compiled Python 3.12 bytecode inside the
+installer's wheel. It is never written to the user's configuration. The build
+fails if the key is readable in plain, hex, or base64 form in any output.
+
+A user's own key always wins over the built-in key, in this order:
+`KADO_API_KEY`, a `kado.key` file beside the installer, a configured
+`kado_key_file`, and then the built-in key. If Kado rejects the built-in key
+during an interactive install, the installer asks for the user's own key.
+
+This hides the key from casual inspection only. A determined user can still
+recover it by running the bundled code or watching their own network traffic.
+Use a key with spending limits that you can revoke. To rotate it, rebuild and
+redistribute the installers.
+
 ## Authentication
+
+Set `KADO_API_KEY` through your shell's secret manager to use Kado. You can also
+store the key in a private file and set its path in `~/.config/vibe/config.toml`:
+
+```toml
+kado_key_file = "/path/to/kado-key"
+```
+
+Vibe prefers `KADO_API_KEY` when both sources are set. Run `vibe auth` to verify
+the configured key and `vibe --list-models` to see available models. Vibe uses
+the managed `kado` model by default. Use `-m`, `/model`, or the
+`kado_shell_model` and `kado_chat_model` settings to select another model.
+Managed Kado uses gateway reasoning defaults and can automatically search the web.
+
+If you're migrating from NanoGPT, replace `nanogpt_key_file` with
+`kado_key_file` pointing to your new key, or set `KADO_API_KEY` and remove the
+old setting. A legacy `nanogpt_key_file` entry selects Kado and requires a
+Kado credential.
+
+Set `provider = "gemini"` in the config to use Google AI Studio even when a Kado
+key is available. Set `provider = "kado"` to require a Kado key.
 
 `vibe auth` hides your input, checks the key with one lightweight call, then saves
 it to the OS keychain (or `~/.config/vibe/config.toml` with mode `0600` if no
@@ -88,6 +148,9 @@ text only: no colour, spinner or footer. Very large input is trimmed in the midd
 ### Chat
 
 Run `vibe` with no arguments. `Enter` sends; `Alt+Enter` or a trailing `\` adds a line.
+Start typing a previous prompt to see a history suggestion. Press `Tab` to fill
+it in, then edit it or press `Enter` to send. In the slash-command menu, `Tab`
+cycles through completions.
 
 | Command | Does |
 |---|---|

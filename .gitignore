@@ -9,3 +9,4 @@ build/
 .env.*
 *.db
 config.toml
+kado.key

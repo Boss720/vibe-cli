@@ -22,7 +22,7 @@ examples:
   cat trace.log | vibe "why is this failing?"
   git diff --staged | vibe "write a conventional commit message"
   vibe                       interactive chat
-  vibe auth                  store your Google AI Studio key (--logout removes it)
+  vibe auth                  verify your API key
   eval "$(vibe --init zsh)"  bind Ctrl+G in your shell
 """
 
@@ -36,7 +36,7 @@ class _Parser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="vibe",
-        description="Plain English to shell commands, powered by Google AI Studio.",
+        description="Plain English to shell commands, powered by Kado or Google AI Studio.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
@@ -136,6 +136,13 @@ def _make_client(key: str, api_version: str):  # type: ignore[no-untyped-def]
     return GeminiClient(key, cache_dir=cache_dir(), api_version=api_version or None)
 
 
+def _make_kado_client(filename: str):
+    from vibe.kado import KadoClient, read_key
+    from vibe.store import cache_dir
+
+    return KadoClient(read_key(filename), cache_dir())
+
+
 def _read_secret() -> str:
     if not sys.stdin.isatty():
         return sys.stdin.readline().strip()
@@ -153,6 +160,15 @@ def _auth(logout: bool = False) -> int:
     from vibe.ui import UI
 
     ui = UI()
+    config = load_config()
+    if config.uses_kado:
+        if logout:
+            ui.info("Remove KADO_API_KEY from your environment or update your Kado key file.")
+            return 0
+        with ui.thinking("Validating Kado key…"):
+            _make_kado_client(config.kado_key_file).validate_key()
+        ui.success("Kado key verified.")
+        return 0
     if logout:
         removed = delete_api_key()
         for message in key_warnings():
@@ -168,7 +184,7 @@ def _auth(logout: bool = False) -> int:
     key = _read_secret()
     if not key:
         raise AuthError("No key entered.", "Run `vibe auth` again.")
-    client = _make_client(key, load_config().api_version)
+    client = _make_client(key, config.api_version)
     with ui.thinking("Validating key…"):
         client.validate_key()
     where = save_api_key(key)
@@ -244,7 +260,10 @@ def _run(args: argparse.Namespace) -> int:
         raise VibeError("Nothing arrived on stdin.", "Check the command on the left of the pipe.")
 
     if args.list_models or (args.refresh and not request):
-        client = _make_client(_resolve_key(False), config.api_version)
+        if config.uses_kado:
+            client = _make_kado_client(config.kado_key_file)
+        else:
+            client = _make_client(_resolve_key(False), config.api_version)
         for model in client.list_models(refresh=args.refresh):
             ui.raw(model.name + "\n")
         return 0
@@ -273,8 +292,13 @@ def _run(args: argparse.Namespace) -> int:
     if ui.out_tty and not args.print_command:
         can_prompt = reattach_tty()
 
-    key = _resolve_key(can_prompt and not piped)
-    client = _make_client(key, config.api_version)
+    if config.uses_kado:
+        client = _make_kado_client(config.kado_key_file)
+        shell_model, chat_model = config.kado_shell_model, config.kado_chat_model
+    else:
+        key = _resolve_key(can_prompt and not piped)
+        client = _make_client(key, config.api_version)
+        shell_model, chat_model = config.shell_model, config.chat_model
     if args.refresh:
         client.list_models(refresh=True)
 
@@ -290,11 +314,11 @@ def _run(args: argparse.Namespace) -> int:
         if mode == "chat":
             from vibe.repl import Repl
 
-            return Repl(app, args.model or config.chat_model, private=args.private).run()
+            return Repl(app, args.model or chat_model, private=args.private).run()
         if mode == "ask":
             return flows.ask(app, request or flows.DEFAULT_PIPE_REQUEST,
-                             args.model or config.chat_model, piped)
-        model = args.model or config.shell_model
+                             args.model or chat_model, piped)
+        model = args.model or shell_model
         if args.print_command or not ui.out_tty:
             return flows.print_command(app, request, model, piped)
         return flows.shell_card(app, request, model, piped)

@@ -71,6 +71,17 @@ def test_missing_key_is_clean_error():
     assert "vibe auth" in result.stderr and "Traceback" not in result.stderr
 
 
+def test_explicit_gemini_provider_with_kado_key(fake, monkeypatch, capfd):
+    from vibe.store import save_config_value
+
+    monkeypatch.setenv("KADO_API_KEY", "test-kado-key")
+    save_config_value("provider", "gemini")
+    fake.suggestions.append(suggestion("ls"))
+    assert cli.main(["--print-command", "list files"]) == 0
+    assert capfd.readouterr().out == "ls\n"
+    assert fake.calls[0]["model"] == "gemini-3.5-flash-lite"
+
+
 def test_piped_stdin_with_redirected_stdout_is_raw(fake, stdin_from, capfd):
     stdin_from(b"Traceback: boom")
     assert cli.main(["why is this failing?"]) == 0

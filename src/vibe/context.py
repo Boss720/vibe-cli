@@ -44,6 +44,61 @@ def _shell_name(value: str) -> str:
     return "powershell" if name == "pwsh" else name
 
 
+def _windows_parent_shell() -> str:
+    """Identify PowerShell or cmd through any Python launcher processes."""
+    import ctypes
+    from ctypes import wintypes
+
+    class ProcessEntry(ctypes.Structure):
+        _fields_ = [
+            ("size", wintypes.DWORD),
+            ("usage", wintypes.DWORD),
+            ("pid", wintypes.DWORD),
+            ("heap", ctypes.c_size_t),
+            ("module", wintypes.DWORD),
+            ("threads", wintypes.DWORD),
+            ("parent_pid", wintypes.DWORD),
+            ("priority", wintypes.LONG),
+            ("flags", wintypes.DWORD),
+            ("executable", wintypes.WCHAR * 260),
+        ]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    snapshot_processes = kernel.CreateToolhelp32Snapshot
+    snapshot_processes.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    snapshot_processes.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    first, next_entry = kernel.Process32FirstW, kernel.Process32NextW
+    for iterate in (first, next_entry):
+        iterate.argtypes = (wintypes.HANDLE, ctypes.POINTER(ProcessEntry))
+        iterate.restype = wintypes.BOOL
+
+    snapshot = snapshot_processes(0x00000002, 0)  # TH32CS_SNAPPROCESS
+    if snapshot == ctypes.c_void_p(-1).value:
+        return ""
+    entries: dict[int, tuple[int, str]] = {}
+    try:
+        entry = ProcessEntry()
+        entry.size = ctypes.sizeof(entry)
+        advance = first
+        while advance(snapshot, ctypes.byref(entry)):
+            entries[entry.pid] = (entry.parent_pid, entry.executable)
+            advance = next_entry
+    finally:
+        kernel.CloseHandle(snapshot)
+
+    pid = os.getppid()
+    # Limit the walk to nearby launchers and guard against stale process IDs.
+    for _ in range(5):
+        pid, executable = entries.get(pid, (0, ""))
+        shell = _shell_name(executable)
+        if shell in _SHELLS:
+            return shell
+        if not pid:
+            break
+    return ""
+
+
 def detect_shell(env: Mapping[str, str] | None = None) -> str:
     source = os.environ if env is None else env
     override = _shell_name(source.get("VIBE_SHELL", ""))
@@ -52,7 +107,10 @@ def detect_shell(env: Mapping[str, str] | None = None) -> str:
     # With an explicit environment the caller supplies the shell hints.
     if env is None:
         try:
-            parent = Path(f"/proc/{os.getppid()}/comm").read_text().strip()
+            parent = (
+                _windows_parent_shell() if os.name == "nt"
+                else Path(f"/proc/{os.getppid()}/comm").read_text().strip()
+            )
         except (OSError, UnicodeError):
             parent = ""
         name = _shell_name(parent)

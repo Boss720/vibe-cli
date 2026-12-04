@@ -1,0 +1,104 @@
+#!/bin/sh
+
+# Standalone Vibe installer for @@PLATFORM@@.
+set -eu
+
+platform='@@PLATFORM@@'
+wheel_name='@@WHEEL_NAME@@'
+installer_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+if [ "$platform" = linux ] && [ ! -t 0 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] &&
+    [ "${VIBE_INSTALLER_WINDOW:-}" != 1 ] && [ "${VIBE_NONINTERACTIVE:-}" != 1 ]; then
+    installer_path=$installer_dir/$(basename -- "$0")
+    if command -v gnome-terminal >/dev/null 2>&1; then
+        VIBE_INSTALLER_WINDOW=1 exec gnome-terminal -- sh "$installer_path"
+    fi
+    for terminal in x-terminal-emulator konsole xterm; do
+        if command -v "$terminal" >/dev/null 2>&1; then
+            VIBE_INSTALLER_WINDOW=1 exec "$terminal" -e sh "$installer_path"
+        fi
+    done
+fi
+
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/vibe-installer.XXXXXX") || {
+    printf '%s\n' 'Could not create a private temporary directory.' >&2
+    exit 1
+}
+cleanup() {
+    status=$?
+    rm -rf "$tmp_dir"
+    if [ "${VIBE_INSTALLER_WINDOW:-}" = 1 ] && [ -t 0 ]; then
+        printf '\nPress Enter to close this window. '
+        IFS= read -r unused || :
+    fi
+    return "$status"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+umask 077
+
+case "$platform" in
+    linux)
+        [ "$(uname -s)" = Linux ] || { printf '%s\n' 'This installer requires Linux.' >&2; exit 1; }
+        decode_flag=-d
+        ;;
+    macos)
+        [ "$(uname -s)" = Darwin ] || { printf '%s\n' 'This installer requires macOS.' >&2; exit 1; }
+        decode_flag=-D
+        ;;
+    *) printf '%s\n' 'Installer template has an unsupported platform.' >&2; exit 1 ;;
+esac
+
+wheel_path=$tmp_dir/$wheel_name
+base64 "$decode_flag" > "$wheel_path" <<'VIBE_WHEEL_BASE64'
+@@WHEEL_BASE64@@
+VIBE_WHEEL_BASE64
+
+find_uv() {
+    if command -v uv >/dev/null 2>&1; then
+        command -v uv
+        return 0
+    fi
+    for candidate in "$HOME/.local/bin/uv" "$HOME/.cargo/bin/uv" /opt/homebrew/bin/uv /usr/local/bin/uv; do
+        if [ -x "$candidate" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+uv_bin=$(find_uv || true)
+if [ -z "$uv_bin" ]; then
+    printf '%s\n' 'Installing uv for the current user (no sudo required)...'
+    if ! command -v curl >/dev/null 2>&1; then
+        printf '%s\n' 'curl is required to install uv. Install uv manually and rerun.' >&2
+        exit 1
+    fi
+    if ! curl --proto '=https' --proto-redir '=https' -fsSL \
+        -o "$tmp_dir/install-uv.sh" https://astral.sh/uv/install.sh \
+        || ! env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh "$tmp_dir/install-uv.sh"; then
+        printf '%s\n' 'The official uv installer failed.' >&2
+        exit 1
+    fi
+    uv_bin=$(find_uv || true)
+fi
+if [ -z "$uv_bin" ]; then
+    printf '%s\n' 'uv was installed but could not be located; add it to PATH and rerun.' >&2
+    exit 1
+fi
+
+"$uv_bin" tool install --force --python 3.12 "$wheel_path"
+"$uv_bin" tool update-shell >/dev/null 2>&1 || :
+tool_dir=$("$uv_bin" tool dir)
+vibe_python=$tool_dir/vibe-cli/bin/python
+if [ ! -x "$vibe_python" ]; then
+    printf 'Installed helper Python was not found at: %s\n' "$vibe_python" >&2
+    exit 1
+fi
+"$vibe_python" -m vibe.installer "$installer_dir"
+
+vibe_bin_dir=$("$uv_bin" tool dir --bin)
+printf '\nVibe installation finished. User executable directory: %s\n' "$vibe_bin_dir"
+printf '%s\n' 'If Vibe is not available in this terminal, open a new terminal or add that directory to PATH.'

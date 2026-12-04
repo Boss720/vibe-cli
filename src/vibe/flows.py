@@ -56,6 +56,8 @@ class App:
     # -- shared helpers -----------------------------------------------------
 
     def fallback_model(self, current: str) -> str:
+        if self.config.uses_kado:
+            return ""
         for name in (self.config.shell_model, DEFAULT_SHELL_MODEL):
             if "lite" in name and name != current:
                 return name
