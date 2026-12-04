@@ -12,61 +12,80 @@ Kado or Google AI Studio (Gemini).
 - **Scary commands get a red label.** To run one you have to type `yes`.
 - **If a command breaks, press `f`** and vibe tries to fix it.
 - **It can read things you pipe into it,** like an error log, and explain them.
-- **You need an API key.** Use a Kado key or run `vibe auth` to set up Google AI Studio.
+- **No key needed with the installers.** They come with free Kado access built in.
+  Installing from source needs your own Kado or Google AI Studio key.
 
 ![A vibe command card marked DESTRUCTIVE in red, flagged by the local safety guard, requiring a typed yes before running](docs/images/destructive.png)
 
 ## 30-second install
 
+Download the installer for your system from the
+[latest release](https://github.com/Boss720/vibe-cli/releases/latest). It
+includes free Kado access, so you don't need an API key.
+
+- **Windows:** Download [`install-vibe-windows.cmd`](https://github.com/Boss720/vibe-cli/releases/latest/download/install-vibe-windows.cmd)
+  and double-click it. If Windows shows a security warning, choose **More info**
+  and then **Run anyway**.
+- **macOS:** Download [`install-vibe-macos.command`](https://github.com/Boss720/vibe-cli/releases/latest/download/install-vibe-macos.command),
+  then run `sh ~/Downloads/install-vibe-macos.command` in Terminal.
+- **Linux:** Download [`install-vibe-linux.sh`](https://github.com/Boss720/vibe-cli/releases/latest/download/install-vibe-linux.sh),
+  then run `sh ~/Downloads/install-vibe-linux.sh`.
+
+Then open a new terminal and try it:
+
 ```bash
-uv tool install git+https://github.com/Boss720/vibe-cli@v0.1.0
-vibe auth                  # paste a key from https://aistudio.google.com/apikey
 vibe "find the 10 largest files modified this week"
 ```
 
-Requires Python 3.11+. `pipx install git+https://github.com/Boss720/vibe-cli@v0.1.0`
+The installers set up Vibe for your user account only, with no admin rights.
+They install [uv](https://docs.astral.sh/uv/) if it's missing and need
+internet access to fetch Python 3.12 and other dependencies.
+
+### Install from source
+
+```bash
+uv tool install git+https://github.com/Boss720/vibe-cli@v0.2.0
+vibe auth                  # paste a key from https://aistudio.google.com/apikey
+```
+
+Requires Python 3.11+. `pipx install git+https://github.com/Boss720/vibe-cli@v0.2.0`
 works too. From a clone, use `uv tool install .` (add `-e` for development).
+Source installs don't include the built-in Kado access. Use your own key as
+described in [Authentication](#authentication).
 
 If `vibe` is not found afterwards, run `uv tool update-shell` and open a new terminal.
 
-## Kado installers
+## Using your own Kado key with the installers
 
-- **Windows:** Double-click `install-vibe-windows.cmd`.
-- **macOS:** Open `install-vibe-macos.command` in Terminal.
-- **Linux:** Run `install-vibe-linux.sh` as a program. From a terminal, use
-  `sh install-vibe-linux.sh`.
+Your own key always takes priority over the built-in access. The installer
+checks these in order:
 
-The installers set up Vibe for your user account and select Kado. They need
-internet access to fetch any missing runtime dependencies and verify the key.
-For unattended setup, place a private text file named `kado.key` next to the
-installer with just the key in it. An existing `KADO_API_KEY` also works where
-it is available to the installer. With no configured key, run the installer
-in a terminal to enter it with hidden input. Setup verifies the key and saves
-it in your private Vibe configuration for future terminals. Keep the key file
-private and share the installer on its own.
+1. `KADO_API_KEY` in the installer's environment.
+2. A private text file named `kado.key` next to the installer, containing only
+   the key.
+3. A `kado_key_file` already set in your Vibe configuration.
+4. The built-in access.
 
-After installation, open a new terminal and run `vibe`. From a source
-checkout, run `python3 packaging/build_installers.py` to generate the three
-files in `dist/installers/`.
+The installer verifies your key and saves it in your private Vibe configuration
+for future terminals. The built-in access is never written to your
+configuration. If Kado rejects the built-in access during an interactive
+install, the installer asks for your own key. Share the installer on its own
+and keep any `kado.key` file private.
 
-### Built-in shared key
+## Building the installers
 
-To ship installers that work without any key setup, build them with
-`python3 packaging/build_installers.py --embed-key-file /path/to/kado.key`.
-The key is scrambled with a per-build random salt, split among decoy
-fragments, and shipped only as compiled Python 3.12 bytecode inside the
-installer's wheel. It is never written to the user's configuration. The build
-fails if the key is readable in plain, hex, or base64 form in any output.
+From a source checkout, run this to generate the three installers in
+`dist/installers/`:
 
-A user's own key always wins over the built-in key, in this order:
-`KADO_API_KEY`, a `kado.key` file beside the installer, a configured
-`kado_key_file`, and then the built-in key. If Kado rejects the built-in key
-during an interactive install, the installer asks for the user's own key.
+```bash
+python3 packaging/build_installers.py --embed-key-file /path/to/shared-kado.key
+```
 
-This hides the key from casual inspection only. A determined user can still
-recover it by running the bundled code or watching their own network traffic.
-Use a key with spending limits that you can revoke. To rotate it, rebuild and
-redistribute the installers.
+Leave out `--embed-key-file` to build installers without built-in access. The
+build fails if the embedded key is readable in any output. The key is still
+recoverable by someone determined, because it is used on each user's machine.
+Use a shared key with spending limits that you can revoke. To rotate it,
+rebuild and publish new installers.
 
 ## Authentication
 
