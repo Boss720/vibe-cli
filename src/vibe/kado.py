@@ -27,7 +27,12 @@ def read_key(filename: str = "") -> str:
             raise AuthError("Cannot read the configured Kado key file.", _AUTH_HINT) from None
     if not key:
         raise AuthError("No Kado API key configured.", _AUTH_HINT)
-    if not all("!" <= char <= "~" for char in key):
+    return validate_key_text(key)
+
+
+def validate_key_text(key: str) -> str:
+    key = key.strip()
+    if not key or not all("!" <= char <= "~" for char in key):
         raise AuthError("Expected a single Kado API key.", _AUTH_HINT)
     return key
 

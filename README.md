@@ -29,6 +29,26 @@ works too. From a clone, use `uv tool install .` (add `-e` for development).
 
 If `vibe` is not found afterwards, run `uv tool update-shell` and open a new terminal.
 
+## Kado installers
+
+- **Windows:** Double-click `install-vibe-windows.cmd`.
+- **macOS:** Open `install-vibe-macos.command` in Terminal.
+- **Linux:** Run `install-vibe-linux.sh` as a program. From a terminal, use
+  `sh install-vibe-linux.sh`.
+
+The installers set up Vibe for your user account and select Kado. They need
+internet access to fetch any missing runtime dependencies and verify the key.
+For unattended setup, place a private text file named `kado.key` next to the
+installer with just the key in it. An existing `KADO_API_KEY` also works where
+it is available to the installer. With no configured key, run the installer
+in a terminal to enter it with hidden input. Setup verifies the key and saves
+it in your private Vibe configuration for future terminals. Keep the key file
+private and share the installer on its own.
+
+After installation, open a new terminal and run `vibe`. From a source
+checkout, run `python3 packaging/build_installers.py` to generate the three
+files in `dist/installers/`.
+
 ## Authentication
 
 Set `KADO_API_KEY` through your shell's secret manager to use Kado. You can also

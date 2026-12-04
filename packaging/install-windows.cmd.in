@@ -1,0 +1,136 @@
+@echo off
+rem Vibe CLI Windows installer. Double-click friendly, no admin required.
+rem The builder fills in the wheel name and base64 block below.
+setlocal EnableExtensions DisableDelayedExpansion
+set "VIBE_SELF=%~f0"
+set "VIBE_WHEEL_NAME=@@WHEEL_NAME@@"
+set "VIBE_INSTALLER_DIR=%~dp0"
+set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%PS_EXE%" goto :no_powershell
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -Command "$l=[IO.File]::ReadAllLines($env:VIBE_SELF); $s=[Array]::IndexOf($l,':PS_BEGIN'); $e=[Array]::IndexOf($l,':PS_END'); if($s -lt 0 -or $e -le $s){ Write-Host 'ERROR: embedded script missing.'; exit 10 }; $b=$l[($s+1)..($e-1)] -join [char]10; & ([scriptblock]::Create($b))"
+set "RC=%ERRORLEVEL%"
+goto :finish
+
+:no_powershell
+echo ERROR: Windows PowerShell was not found at "%PS_EXE%".
+set "RC=11"
+
+:finish
+echo.
+if "%RC%"=="0" (
+  echo Vibe CLI installed. Open a new terminal and run: vibe
+) else (
+  echo Vibe CLI install FAILED with exit code %RC%. See the error above.
+)
+if not "%VIBE_NONINTERACTIVE%"=="1" pause
+exit /b %RC%
+
+:PS_BEGIN
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$script:Code = 1
+$tempRoot = $null
+
+function Stop-Install([int]$Code, [string]$Message) {
+    $script:Code = $Code
+    throw $Message
+}
+
+function Invoke-Native([string]$Exe, [string[]]$Arguments) {
+    & $Exe @Arguments | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw ("'" + $Exe + "' exited with code " + $LASTEXITCODE) }
+}
+
+try {
+    $wheelName = $env:VIBE_WHEEL_NAME
+    if ($wheelName -notmatch '^[A-Za-z0-9._+-]+\.whl$') { Stop-Install 10 'Invalid embedded wheel name.' }
+
+    $installerDir = $env:VIBE_INSTALLER_DIR
+    if ($installerDir.Length -gt 3) { $installerDir = $installerDir.TrimEnd('\') }
+    $installerDir = [IO.Path]::GetFullPath($installerDir)
+
+    # Private, random temp directory; removed in finally.
+    $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('vibe-' + [guid]::NewGuid().ToString('N'))
+    [IO.Directory]::CreateDirectory($tempRoot) | Out-Null
+    $wheelPath = Join-Path $tempRoot $wheelName
+
+    # Decode the embedded wheel (lines between :WHEEL_BEGIN and :WHEEL_END).
+    $all = [IO.File]::ReadAllLines($env:VIBE_SELF)
+    $ws = [Array]::IndexOf($all, ':WHEEL_BEGIN')
+    $we = [Array]::IndexOf($all, ':WHEEL_END')
+    if ($ws -lt 0 -or $we -le ($ws + 1)) { Stop-Install 10 'Embedded wheel block missing.' }
+    $b64 = ($all[($ws + 1)..($we - 1)] -join '') -replace '\s', ''
+    try { $bytes = [Convert]::FromBase64String($b64) } catch { Stop-Install 10 'Embedded wheel is corrupt (bad base64).' }
+    if ($bytes.Length -lt 4 -or $bytes[0] -ne 0x50 -or $bytes[1] -ne 0x4B) { Stop-Install 10 'Embedded wheel is not a valid archive.' }
+    [IO.File]::WriteAllBytes($wheelPath, $bytes)
+    Write-Host ('Extracted ' + $wheelName)
+
+    # Find uv: use an existing install, else the official Astral installer (per-user).
+    $uv = $null
+    $existing = Get-Command uv -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    $uvDir = Join-Path $env:USERPROFILE '.local\bin'
+    $candidate = Join-Path $uvDir 'uv.exe'
+    if ($existing) {
+        $uv = $existing.Source
+    } elseif (Test-Path -LiteralPath $candidate) {
+        $uv = $candidate
+    } else {
+        Write-Host 'uv not found; installing it with the official Astral installer (no admin)...'
+        # Explicit per-user dir (documented UV_INSTALL_DIR); no profile edits, PATH handled below.
+        $env:UV_INSTALL_DIR = $uvDir
+        $env:UV_NO_MODIFY_PATH = '1'
+        try {
+            $uvInstaller = Invoke-RestMethod -Uri 'https://astral.sh/uv/install.ps1' -UseBasicParsing
+            & ([scriptblock]::Create($uvInstaller)) | Out-Host
+        } catch {
+            Stop-Install 20 ('uv installer failed: ' + $_.Exception.Message)
+        }
+        if (-not (Test-Path -LiteralPath $candidate)) { Stop-Install 20 ('uv not found after install at ' + $candidate) }
+        $uv = $candidate
+    }
+
+    Write-Host 'Installing Vibe CLI with uv...'
+    try { Invoke-Native $uv @('tool', 'install', '--force', '--python', '3.12', $wheelPath) } catch { Stop-Install 30 ('uv tool install failed: ' + $_.Exception.Message) }
+
+    # Put the tool bin dir on the user PATH (uv writes HKCU Environment PATH on Windows).
+    # Non-fatal: vibe still runs by full path if this fails.
+    Write-Host 'Adding the uv tool bin directory to the user PATH (uv tool update-shell)...'
+    try { Invoke-Native $uv @('tool', 'update-shell') } catch { Write-Host ('WARNING: uv tool update-shell failed; open vibe by full path or add the tool bin dir to PATH. ' + $_.Exception.Message) -ForegroundColor Yellow }
+
+    $toolDirOut = (& $uv tool dir | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { Stop-Install 30 'uv tool dir failed.' }
+    $toolDir = ($toolDirOut -split '\r?\n' | Select-Object -Last 1).Trim()
+    if ([string]::IsNullOrWhiteSpace($toolDir)) { Stop-Install 30 'uv tool dir returned no path.' }
+    $py = Join-Path $toolDir 'vibe-cli\Scripts\python.exe'
+    if (-not (Test-Path -LiteralPath $py)) { Stop-Install 30 ('Installed Python not found: ' + $py) }
+
+    Write-Host 'Configuring Vibe (Kado)...'
+    # Leave console handles attached for the helper's hidden input prompt.
+    & $py -m vibe.installer $installerDir
+    if ($LASTEXITCODE -ne 0) { Stop-Install 40 ('Vibe installer helper exited with code ' + $LASTEXITCODE) }
+
+    $binDir = (& $uv tool dir --bin | Out-String).Trim()
+    if ($LASTEXITCODE -eq 0) { Write-Host ('User executable directory: ' + $binDir) }
+    exit 0
+} catch {
+    $message = $_.Exception.Message
+    Write-Host ('ERROR: ' + $message) -ForegroundColor Red
+    if ($env:VIBE_NONINTERACTIVE -ne '1') {
+        try {
+            Add-Type -AssemblyName System.Windows.Forms
+            [void][System.Windows.Forms.MessageBox]::Show(('Vibe CLI install failed: ' + $message), 'Vibe installer', 'OK', 'Error')
+        } catch { }
+    }
+    exit $script:Code
+} finally {
+    if ($tempRoot -and (Test-Path -LiteralPath $tempRoot)) {
+        Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+:PS_END
+
+rem Embedded universal wheel, base64, filled in by the builder.
+:WHEEL_BEGIN
+@@WHEEL_BASE64@@
+:WHEEL_END
